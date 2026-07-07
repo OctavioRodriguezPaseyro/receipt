@@ -7,7 +7,7 @@ public sealed record ReceiptSnapshot(
     IdempotencyKey IdempotencyKey,
     RequestFingerprint FingerprintHash,
     ReceiptStatus Status,
-    CapturedResponse? Response,
+    CommandOutcome? Outcome,
     CapturedResource? PrimaryResource,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,

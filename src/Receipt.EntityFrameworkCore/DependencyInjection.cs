@@ -14,6 +14,8 @@ public static class ReceiptEfServiceCollectionExtensions
         services.AddSingleton<IFingerprintHasher, Sha256FingerprintHasher>();
         services.AddSingleton<ReceiptMeter>();
         services.AddScoped<IReceiptStore, EfReceiptStore<TDbContext>>();
+        services.AddScoped<IUnitOfWork, EfUnitOfWork<TDbContext>>();
+        services.AddScoped<ReceiptRunner>();
         services.AddHostedService<ReceiptCleanupWorker<TDbContext>>();
         return services;
     }

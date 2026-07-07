@@ -13,7 +13,7 @@ public interface IReceiptStore
 
     public Task CompleteAsync(
         Guid receiptId,
-        CapturedResponse response,
+        CommandOutcome outcome,
         CapturedResource? primaryResource,
         CancellationToken ct = default
     );

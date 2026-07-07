@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 
 namespace Receipt.EntityFrameworkCore;
@@ -72,8 +71,7 @@ public sealed class EfReceiptStore<TDbContext> : IReceiptStore
 
             if (existing.Status == ReceiptStatus.Completed)
             {
-                var response = DeserializeResponse(existing);
-                return ReservationResult.Replay(snapshot, response);
+                return ReservationResult.Replay(snapshot);
             }
 
             return ReservationResult.InProgress(snapshot);
@@ -82,7 +80,7 @@ public sealed class EfReceiptStore<TDbContext> : IReceiptStore
 
     public async Task CompleteAsync(
         Guid receiptId,
-        CapturedResponse response,
+        CommandOutcome outcome,
         CapturedResource? primaryResource,
         CancellationToken ct
     )
@@ -92,12 +90,7 @@ public sealed class EfReceiptStore<TDbContext> : IReceiptStore
             .FirstAsync(e => e.Id == receiptId, ct);
 
         entity.Status = ReceiptStatus.Completed;
-        entity.ResponseStatusCode = response.StatusCode;
-        entity.ResponseBodyJson = response.BodyJson;
-        entity.ResponseContentType = response.ContentType;
-        entity.ResponseHeadersJson = response.Headers is not null
-            ? JsonSerializer.Serialize(response.Headers)
-            : null;
+        entity.OutcomePayload = outcome.Payload;
         entity.PrimaryResourceType = primaryResource?.Type;
         entity.PrimaryResourceId = primaryResource?.Id;
         entity.CompletedAt = _clock.UtcNow;
@@ -166,7 +159,9 @@ public sealed class EfReceiptStore<TDbContext> : IReceiptStore
             new IdempotencyKey(entity.IdempotencyKey),
             new RequestFingerprint(entity.FingerprintHash),
             entity.Status,
-            entity.Status == ReceiptStatus.Completed ? DeserializeResponse(entity) : null,
+            entity.Status == ReceiptStatus.Completed
+                ? new CommandOutcome(entity.OutcomePayload)
+                : null,
             entity.PrimaryResourceType is not null
                 ? new CapturedResource(entity.PrimaryResourceType, entity.PrimaryResourceId!)
                 : null,
@@ -175,24 +170,6 @@ public sealed class EfReceiptStore<TDbContext> : IReceiptStore
             entity.CompletedAt,
             entity.ExpiresAt,
             entity.ErrorCode
-        );
-    }
-
-    private static CapturedResponse DeserializeResponse(ReceiptRecordEntity entity)
-    {
-        Dictionary<string, string>? headers = null;
-        if (entity.ResponseHeadersJson is not null)
-        {
-            headers = JsonSerializer.Deserialize<Dictionary<string, string>>(
-                entity.ResponseHeadersJson
-            );
-        }
-
-        return new CapturedResponse(
-            entity.ResponseStatusCode ?? 200,
-            entity.ResponseBodyJson,
-            entity.ResponseContentType,
-            headers
         );
     }
 }

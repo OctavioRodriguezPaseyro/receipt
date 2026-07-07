@@ -33,22 +33,10 @@ public sealed class ReceiptRecordEntityConfiguration : IEntityTypeConfiguration<
 
         builder.Property(x => x.Status).HasColumnName("status").IsRequired();
 
-        builder.Property(x => x.ResponseStatusCode).HasColumnName("response_status_code");
-
         builder
-            .Property(x => x.ResponseHeadersJson)
-            .HasColumnName("response_headers_json")
-            .HasColumnType("TEXT");
-
-        builder
-            .Property(x => x.ResponseBodyJson)
-            .HasColumnName("response_body_json")
-            .HasColumnType("TEXT");
-
-        builder
-            .Property(x => x.ResponseContentType)
-            .HasColumnName("response_content_type")
-            .HasMaxLength(256);
+            .Property(x => x.OutcomePayload)
+            .HasColumnName("outcome_payload")
+            .HasColumnType("BLOB");
 
         builder
             .Property(x => x.PrimaryResourceType)

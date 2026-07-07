@@ -28,9 +28,9 @@ public sealed class ReceiptOptionsBuilder<TRequest>
         return this;
     }
 
-    public ReceiptOptionsBuilder<TRequest> KeyFromHeader(string headerName)
+    public ReceiptOptionsBuilder<TRequest> KeyFrom(string keySource)
     {
-        _options = _options with { KeyHeaderName = headerName };
+        _options = _options with { KeyHeaderName = keySource };
         return this;
     }
 

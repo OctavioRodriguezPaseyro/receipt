@@ -11,10 +11,7 @@ public sealed class ReceiptRecordEntity
 
     public ReceiptStatus Status { get; set; }
 
-    public int? ResponseStatusCode { get; set; }
-    public string? ResponseHeadersJson { get; set; }
-    public string? ResponseBodyJson { get; set; }
-    public string? ResponseContentType { get; set; }
+    public byte[]? OutcomePayload { get; set; }
 
     public string? PrimaryResourceType { get; set; }
     public string? PrimaryResourceId { get; set; }

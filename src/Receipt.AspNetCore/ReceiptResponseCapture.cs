@@ -12,43 +12,36 @@ public static class ReceiptResponseCapture
         WriteIndented = false,
     };
 
-    public static CapturedResponse Capture(object? result)
+    public static byte[] SerializeOutcome(object? result)
     {
         var statusCode = (result as IStatusCodeHttpResult)?.StatusCode ?? 200;
-        string? bodyJson = null;
+        string? body = null;
 
         if (result is IValueHttpResult { Value: { } value })
         {
-            bodyJson = JsonSerializer.Serialize(value, JsonOptions);
+            body = JsonSerializer.Serialize(value, JsonOptions);
         }
 
         var location = TryGetLocation(result);
-        Dictionary<string, string>? headers = null;
-        if (!string.IsNullOrEmpty(location))
-        {
-            headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Location"] = location,
-            };
-        }
 
-        return new CapturedResponse(statusCode, bodyJson, "application/json", headers);
+        var payload = new HttpOutcomePayload(statusCode, body, location);
+        return JsonSerializer.SerializeToUtf8Bytes(payload);
     }
 
-    public static IResult BuildReplayResult(CapturedResponse response, HttpContext httpContext)
+    public static IResult BuildReplayResult(CommandOutcome outcome, HttpContext httpContext)
     {
-        object? body = null;
-        if (response.BodyJson is not null)
+        var payload = JsonSerializer.Deserialize<HttpOutcomePayload>(outcome.Payload!)!;
+
+        if (!string.IsNullOrEmpty(payload.Location))
         {
-            body = JsonSerializer.Deserialize<JsonElement>(response.BodyJson);
+            httpContext.Response.Headers["Location"] = payload.Location;
         }
 
-        if (response.Headers?.TryGetValue("Location", out var location) == true)
-        {
-            httpContext.Response.Headers["Location"] = location;
-        }
+        object? body = payload.Body is not null
+            ? JsonSerializer.Deserialize<JsonElement>(payload.Body)
+            : null;
 
-        return Results.Json(body, statusCode: response.StatusCode);
+        return Results.Json(body, statusCode: payload.StatusCode);
     }
 
     private static string? TryGetLocation(object? result) =>
@@ -76,4 +69,6 @@ public static class ReceiptResponseCapture
 
         return false;
     }
+
+    private sealed record HttpOutcomePayload(int StatusCode, string? Body, string? Location);
 }

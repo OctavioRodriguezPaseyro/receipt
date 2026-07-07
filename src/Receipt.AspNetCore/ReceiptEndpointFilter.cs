@@ -1,10 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Receipt.AspNetCore;
 
@@ -24,8 +21,6 @@ public sealed class ReceiptEndpointFilter<TRequest>
     {
         var httpContext = context.HttpContext;
         var services = httpContext.RequestServices;
-        var logger = services.GetRequiredService<ILogger<ReceiptEndpointFilter<TRequest>>>();
-        var meter = services.GetService<ReceiptMeter>();
 
         var keyValue = ExtractKey(httpContext);
         if (keyValue is null)
@@ -33,11 +28,8 @@ public sealed class ReceiptEndpointFilter<TRequest>
             return ReceiptProblemDetails.KeyRequired();
         }
 
-        var idempotencyKey = new IdempotencyKey(keyValue);
-        var scopeKey = ResolveScope(httpContext);
-        var keyHash = HashForLog(idempotencyKey.Value);
-        var scopeHash = HashForLog(scopeKey.Value);
-
+        var key = new IdempotencyKey(keyValue);
+        var scope = ResolveScope(httpContext);
         var request = context.Arguments.OfType<TRequest>().FirstOrDefault();
         var hasher = services.GetRequiredService<IFingerprintHasher>();
         var fingerprint = FingerprintHelper.Compute(
@@ -46,188 +38,55 @@ public sealed class ReceiptEndpointFilter<TRequest>
             hasher
         );
 
-        var store = services.GetRequiredService<IReceiptStore>();
-        var clock = services.GetRequiredService<IReceiptClock>();
-
         var dbContext = ResolveDbContext(services);
-        await using var tx = await dbContext.Database.BeginTransactionAsync();
+        object? handlerResult = null;
 
-        try
-        {
-            var reservation = await store.TryReserveAsync(
-                _options.OperationName!,
-                scopeKey,
-                idempotencyKey,
-                fingerprint,
-                clock.UtcNow.Add(_options.ExpiresAfter!.Value)
-            );
-
-            switch (reservation.Status)
+        var runner = services.GetRequiredService<ReceiptRunner>();
+        var outcome = await runner.ExecuteAsync(
+            _options.OperationName!,
+            key,
+            scope,
+            fingerprint,
+            _options.ExpiresAfter!.Value,
+            async () =>
             {
-                case ReservationStatus.Replay:
-                    LogStructured(
-                        logger,
-                        "reserve.duplicate_completed",
-                        _options.OperationName!,
-                        keyHash,
-                        scopeHash,
-                        reservation.ReceiptId
-                    );
-                    meter?.DuplicateCompletedReservations.Add(
-                        1,
-                        OperationTag(_options.OperationName!)
-                    );
-                    LogStructured(
-                        logger,
-                        "replay.success",
-                        _options.OperationName!,
-                        keyHash,
-                        scopeHash,
-                        reservation.ReceiptId
-                    );
-                    meter?.ReceiptsReplayed.Add(1, OperationTag(_options.OperationName!));
-                    await tx.CommitAsync();
-                    return ReceiptResponseCapture.BuildReplayResult(
-                        reservation.ReplayedResponse!,
-                        httpContext
-                    );
+                handlerResult = await next(context);
 
-                case ReservationStatus.FingerprintMismatch:
-                    LogStructured(
-                        logger,
-                        "reserve.fingerprint_mismatch",
-                        _options.OperationName!,
-                        keyHash,
-                        scopeHash,
-                        reservation.ReceiptId
-                    );
-                    await tx.RollbackAsync();
-                    meter?.FingerprintMismatches.Add(1, OperationTag(_options.OperationName!));
-                    return ReceiptProblemDetails.FingerprintMismatch();
+                var statusCode = (handlerResult as IStatusCodeHttpResult)?.StatusCode ?? 200;
+                if (statusCode >= 400)
+                {
+                    return new HandlerExecution(null, null);
+                }
 
-                case ReservationStatus.InProgress:
-                    LogStructured(
-                        logger,
-                        "reserve.duplicate_in_progress",
-                        _options.OperationName!,
-                        keyHash,
-                        scopeHash,
-                        reservation.ReceiptId
-                    );
-                    meter?.DuplicateInProgressReservations.Add(
-                        1,
-                        OperationTag(_options.OperationName!)
-                    );
-                    await tx.RollbackAsync();
-                    return ReceiptProblemDetails.OperationInProgress();
-            }
+                CapturedResource? resource = null;
+                if (_options.CreatedResourceType is not null)
+                {
+                    var entry = SnapshotCreatedEntry(dbContext, _options.CreatedResourceType);
+                    await dbContext.SaveChangesAsync(httpContext.RequestAborted);
+                    resource = ExtractPrimaryKey(entry);
+                }
 
-            LogStructured(
-                logger,
-                "reserve.new",
-                _options.OperationName!,
-                keyHash,
-                scopeHash,
-                reservation.ReceiptId
-            );
-            meter?.ReceiptsReserved.Add(1, OperationTag(_options.OperationName!));
-
-            var result = await next(context);
-
-            var statusCode = (result as IStatusCodeHttpResult)?.StatusCode ?? 200;
-            if (statusCode >= 400)
-            {
-                LogStructured(
-                    logger,
-                    "handler.failed",
-                    _options.OperationName!,
-                    keyHash,
-                    scopeHash,
-                    reservation.ReceiptId
-                );
-                meter?.HandlerFailures.Add(1, OperationTag(_options.OperationName!));
-                await tx.RollbackAsync();
-                return result;
-            }
-
-            EntityEntry? createdEntry = null;
-            if (_options.CreatedResourceType is not null)
-            {
-                createdEntry = SnapshotCreatedEntry(dbContext, _options.CreatedResourceType);
-            }
-
-            await dbContext.SaveChangesAsync(httpContext.RequestAborted);
-
-            CapturedResource? primaryResource = null;
-            if (createdEntry is not null)
-            {
-                primaryResource = ExtractPrimaryKey(createdEntry);
-            }
-
-            var response = ReceiptResponseCapture.Capture(result);
-            await store.CompleteAsync(reservation.ReceiptId!.Value, response, primaryResource);
-
-            LogStructured(
-                logger,
-                "complete.success",
-                _options.OperationName!,
-                keyHash,
-                scopeHash,
-                reservation.ReceiptId
-            );
-            meter?.ReceiptsCompleted.Add(1, OperationTag(_options.OperationName!));
-
-            await tx.CommitAsync();
-            return result;
-        }
-        catch (OperationCanceledException)
-        {
-            await tx.RollbackAsync();
-            throw;
-        }
-        catch
-        {
-            LogStructured(
-                logger,
-                "complete.failure",
-                _options.OperationName!,
-                keyHash,
-                scopeHash,
-                null
-            );
-            meter?.CompletionFailures.Add(1, OperationTag(_options.OperationName!));
-            await tx.RollbackAsync();
-            throw;
-        }
-    }
-
-    private static string HashForLog(string value)
-    {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
-        return Convert.ToHexString(bytes).ToLowerInvariant()[..12];
-    }
-
-    private static void LogStructured(
-        ILogger logger,
-        string eventName,
-        string opName,
-        string keyHash,
-        string scopeHash,
-        Guid? receiptId
-    )
-    {
-        logger.LogInformation(
-            "[{Event}] op={Op} key={KeyHash} scope={ScopeHash} rid={ReceiptId}",
-            eventName,
-            opName,
-            keyHash,
-            scopeHash,
-            receiptId?.ToString() ?? ""
+                var payload = ReceiptResponseCapture.SerializeOutcome(handlerResult);
+                return new HandlerExecution(new CommandOutcome(payload), resource);
+            },
+            httpContext.RequestAborted
         );
-    }
 
-    private static KeyValuePair<string, object?> OperationTag(string operationName) =>
-        new("operation_name", operationName);
+        return outcome.Status switch
+        {
+            ReceiptOutcomeStatus.Executed => handlerResult,
+            ReceiptOutcomeStatus.HandlerError => handlerResult,
+            ReceiptOutcomeStatus.Replayed => ReceiptResponseCapture.BuildReplayResult(
+                outcome.Outcome!,
+                httpContext
+            ),
+            ReceiptOutcomeStatus.FingerprintMismatch => ReceiptProblemDetails.FingerprintMismatch(),
+            ReceiptOutcomeStatus.InProgress => ReceiptProblemDetails.OperationInProgress(),
+            _ => throw new InvalidOperationException(
+                $"Unexpected receipt outcome status: {outcome.Status}"
+            ),
+        };
+    }
 
     private string? ExtractKey(HttpContext httpContext)
     {
