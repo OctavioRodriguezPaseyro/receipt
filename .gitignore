@@ -1,0 +1,50 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.vs/
+*.DotSettings.user
+
+# Node
+node_modules/
+.output/
+.nuxt/
+dist/
+
+# IDE
+.idea/
+.vscode/
+
+# Environment
+.env
+*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated
+ui/generated/
+
+plan/                                                                                                                                                                                                          
+ui/plan/
+
+docs/
+
+.pnpm-store
+
+ui/dist
+
+# Playwright
+ui/test-results/
+ui/playwright-report/
+ui/playwright/.cache/
+
+.plans
+.orchrc.json
+.orch
+.claude
+.npmrc
+.playwright-mcp
+drafts/
