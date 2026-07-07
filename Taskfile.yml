@@ -1,0 +1,14 @@
+version: 3
+
+tasks:
+  build:
+    cmds:
+      - dotnet build Receipt.sln
+  test:
+    deps:
+      - build
+    cmds:
+      - dotnet test Receipt.sln --no-build
+  format:
+    cmds:
+      - dotnet csharpier format .

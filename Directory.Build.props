@@ -1,0 +1,15 @@
+<Project>
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+        <AnalysisLevel>latest</AnalysisLevel>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <!-- NU1903: transitive SQLitePCLRaw.lib.e_sqlite3 2.1.11 (GHSA-2m69-gcr7-jv3q) is pulled
+             by EF Core Sqlite, used for tests/demos only. Prod target is Postgres. Track upstream
+             patch and remove this suppression once EF Core pulls a fixed SQLitePCLRaw. -->
+        <NoWarn>CS1591;NU1903</NoWarn>
+    </PropertyGroup>
+</Project>

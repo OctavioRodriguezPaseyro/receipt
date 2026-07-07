@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Receipt.AspNetCore\Receipt.AspNetCore.csproj" />
+        <ProjectReference Include="..\..\src\Receipt.EntityFrameworkCore\Receipt.EntityFrameworkCore.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    </ItemGroup>
+</Project>

@@ -1,50 +1,16 @@
-# .NET
+# .NET build output
 bin/
 obj/
-*.user
-*.suo
-*.vs/
-*.DotSettings.user
-
-# Node
-node_modules/
-.output/
-.nuxt/
-dist/
 
 # IDE
 .idea/
 .vscode/
 
-# Environment
-.env
-*.local
-
 # OS
 .DS_Store
-Thumbs.db
 
-# Generated
-ui/generated/
+# Local tool state
+.toolcache/
 
-plan/                                                                                                                                                                                                          
-ui/plan/
-
-docs/
-
-.pnpm-store
-
-ui/dist
-
-# Playwright
-ui/test-results/
-ui/playwright-report/
-ui/playwright/.cache/
-
-.plans
-.orchrc.json
-.orch
-.claude
-.npmrc
-.playwright-mcp
+# Design docs (seeded into Lathe sandbox via config.json, not tracked)
 drafts/
