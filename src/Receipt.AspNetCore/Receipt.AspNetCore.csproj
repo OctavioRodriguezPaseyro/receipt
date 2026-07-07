@@ -6,4 +6,8 @@
     <ItemGroup>
         <ProjectReference Include="..\Receipt\Receipt.csproj" />
     </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    </ItemGroup>
 </Project>

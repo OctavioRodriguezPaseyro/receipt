@@ -2,6 +2,7 @@
     <PropertyGroup>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
+        <NoWarn>$(NoWarn);IDE0005</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>
@@ -9,6 +10,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\..\examples\CasesApi\CasesApi.csproj" />
         <ProjectReference Include="..\..\src\Receipt.AspNetCore\Receipt.AspNetCore.csproj" />
         <ProjectReference Include="..\..\src\Receipt.EntityFrameworkCore\Receipt.EntityFrameworkCore.csproj" />
         <ProjectReference Include="..\..\src\Receipt\Receipt.csproj" />
